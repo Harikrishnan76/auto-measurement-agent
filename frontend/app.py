@@ -15,7 +15,31 @@ BACKEND_URL = os.environ.get('BACKEND_URL', 'http://127.0.0.1:8000').rstrip('/')
 
 @app.route('/')
 def index():
+    return render_template('home.html')
+
+@app.route('/measurements')
+def measurements():
     return render_template('capture.html', backend_url=BACKEND_URL)
+
+@app.route('/virtual-tryon')
+def virtual_tryon():
+    return render_template('virtual_tryon.html', backend_url=BACKEND_URL)
+
+
+@app.route('/uploads/<path:filename>')
+def uploads_proxy(filename: str):
+    """Proxy uploads from backend server."""
+    upstream_url = f"{BACKEND_URL}/uploads/{filename}"
+    try:
+        resp = requests.get(upstream_url, timeout=30)
+        if resp.status_code == 200:
+            return Response(
+                resp.content,
+                mimetype=resp.headers.get('content-type', 'image/jpeg')
+            )
+        return Response("File not found", status=404)
+    except requests.RequestException as exc:
+        return Response(str(exc), status=502)
 
 
 @app.route('/api/', defaults={'path': ''}, methods=['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])

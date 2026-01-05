@@ -23,19 +23,21 @@ from datetime import datetime
 from typing import Optional, Dict
 from pathlib import Path
 
-from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Form
+from fastapi import FastAPI, UploadFile, File, HTTPException, Request, Form, Depends
 from fastapi.responses import JSONResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
+from sqlalchemy.orm import Session
 
 from models import pose as pose_model
 from models.calibration import CameraCalibration
 from models.measurements import TailorMeasurementExtractor
 from models.validation import ImageQualityValidator, PostureValidator
 from models.frame_averaging import MultiFrameProcessor
+from models.database import get_db, init_db, Customer, Measurement, MeasurementRecord
 from utils import preprocess
 
 
@@ -136,6 +138,23 @@ for directory in [UPLOAD_DIR, STATIC_DIR, DATA_DIR, CUSTOMERS_DIR]:
 # Mount static files
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+# ============================================================================
+# DATABASE INITIALIZATION
+# ============================================================================
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize database on startup."""
+    logger.info("Initializing MySQL database...")
+    try:
+        init_db()
+        logger.info("[OK] MySQL database initialized successfully")
+    except Exception as e:
+        logger.error(f"Database initialization failed: {e}")
+        # Continue running - allows file-based fallback
+
 
 # ============================================================================
 # ERROR HANDLERS
@@ -365,7 +384,7 @@ async def calibrate_setup(image: UploadFile = File(...), known_height_cm: float 
             "created_at": datetime.utcnow().isoformat() + "Z",
         }
 
-        logger.info(f"✓ Calibration successful: session_id={session_id}, scale_factor={calib_data.get('cm_per_pixel'):.4f}")
+        logger.info(f"[OK] Calibration successful: session_id={session_id}, scale_factor={calib_data.get('cm_per_pixel'):.4f}")
 
         return JSONResponse({
             "status": "ok",
@@ -752,8 +771,8 @@ async def measure_extract(session_id: str):
 
 
 @app.post("/customer/save")
-async def customer_save(request: Request):
-    """Save complete customer profile with measurements.
+async def customer_save(request: Request, db: Session = Depends(get_db)):
+    """Save complete customer profile with measurements to MySQL.
 
     This endpoint creates a permanent customer record including personal
     information, measurements, calibration data, and captured images.
@@ -767,7 +786,7 @@ async def customer_save(request: Request):
         JSONResponse with:
             - status: Operation status
             - customer_id: Unique customer identifier
-            - file_saved: Name of saved customer file
+            - measurement_id: Unique measurement identifier
             - measurements_count: Total number of measurements
 
     Raises:
@@ -786,7 +805,9 @@ async def customer_save(request: Request):
 
         measurements = session.get("measurements")
         calibration = session.get("calibration")
-        angles = session.get("angles")
+        angles = session.get("angles", {})
+        confidence_scores = session.get("confidence_scores", {})
+        overall_confidence = session.get("overall_confidence", 0)
 
         if not measurements:
             raise HTTPException(
@@ -794,35 +815,43 @@ async def customer_save(request: Request):
                 detail="No measurements found. Please run extraction first."
             )
 
-        # Create customer profile
+        # Create customer ID
         customer_id = str(uuid.uuid4())
-        customer_profile = {
-            "customer_id": customer_id,
-            "timestamp": datetime.utcnow().isoformat() + "Z",
-            "personal_info": {
-                "name": customer_info.get("name", ""),
-                "phone": customer_info.get("phone", ""),
-                "email": customer_info.get("email", ""),
-            },
-            "calibration": calibration,
-            "measurements": measurements,
-            "images": {
-                angle: angles.get(angle, {}).get("image", "")
-                for angle in ["front", "side", "back"]
-            },
-            "landmarks": {
-                angle: angles.get(angle, {}).get("landmarks", [])
-                for angle in ["front", "side", "back"]
-            },
-        }
-
-        # Save to customer-specific file
-        customer_file = os.path.join(
-            CUSTOMERS_DIR,
-            f"{customer_id}_measurements.json"
+        
+        # Create customer record
+        customer = Customer(
+            id=customer_id,
+            name=customer_info.get("name", ""),
+            phone=customer_info.get("phone", ""),
+            email=customer_info.get("email", ""),
         )
-        with open(customer_file, "w", encoding="utf-8") as f:
-            json.dump(customer_profile, f, indent=2)
+        db.add(customer)
+        
+        # Create measurement record
+        measurement_id = str(uuid.uuid4())
+        measurement = Measurement(
+            id=measurement_id,
+            customer_id=customer_id,
+            known_height_cm=calibration.get("known_height_cm") if calibration else None,
+            cm_per_pixel=calibration.get("cm_per_pixel") if calibration else None,
+            calibration_quality=calibration.get("quality") if calibration else None,
+            upper_body=measurements.get("upper_body", {}),
+            torso=measurements.get("torso", {}),
+            lower_body=measurements.get("lower_body", {}),
+            full_body=measurements.get("full_body", {}),
+            overall_confidence=overall_confidence,
+            quality_level=session.get("quality_level", "unknown"),
+            front_image=angles.get("front", {}).get("image", ""),
+            side_image=angles.get("side", {}).get("image", ""),
+            back_image=angles.get("back", {}).get("image", ""),
+            landmarks_front=angles.get("front", {}).get("landmarks", []),
+            landmarks_side=angles.get("side", {}).get("landmarks"),
+            landmarks_back=angles.get("back", {}).get("landmarks"),
+        )
+        db.add(measurement)
+        
+        # Commit to database
+        db.commit()
 
         # Count measurements
         measurements_count = (
@@ -832,7 +861,7 @@ async def customer_save(request: Request):
             len(measurements.get("full_body", {}))
         )
 
-        logger.info(f"Customer profile saved: {customer_id} with {measurements_count} measurements")
+        logger.info(f"[OK] Customer saved to MySQL: {customer_id} with {measurements_count} measurements")
 
         # Clean up session
         del SESSIONS[session_id]
@@ -840,20 +869,21 @@ async def customer_save(request: Request):
         return JSONResponse({
             "status": "ok",
             "customer_id": customer_id,
-            "file_saved": os.path.basename(customer_file),
+            "measurement_id": measurement_id,
             "measurements_count": measurements_count,
         })
 
     except HTTPException:
         raise
     except Exception as e:
+        db.rollback()
         logger.exception("Failed to save customer profile")
         raise HTTPException(status_code=500, detail=f"Failed to save customer profile: {str(e)}")
 
 
 @app.get("/customer/{customer_id}")
-def customer_get(customer_id: str):
-    """Retrieve customer profile and measurements.
+def customer_get(customer_id: str, db: Session = Depends(get_db)):
+    """Retrieve customer profile and measurements from MySQL.
 
     Args:
         customer_id: Customer UUID
@@ -869,20 +899,24 @@ def customer_get(customer_id: str):
     try:
         logger.info(f"Retrieving customer profile: {customer_id}")
         
-        customer_file = os.path.join(
-            CUSTOMERS_DIR,
-            f"{customer_id}_measurements.json"
-        )
+        # Query customer from database
+        customer = db.query(Customer).filter(Customer.id == customer_id).first()
 
-        if not os.path.exists(customer_file):
+        if not customer:
             logger.warning(f"Customer not found: {customer_id}")
             raise HTTPException(
                 status_code=404,
                 detail=f"Customer with ID '{customer_id}' not found"
             )
 
-        with open(customer_file, "r", encoding="utf-8") as f:
-            customer_data = json.load(f)
+        # Get latest measurement
+        latest_measurement = db.query(Measurement).filter(
+            Measurement.customer_id == customer_id
+        ).order_by(Measurement.created_at.desc()).first()
+
+        customer_data = customer.to_dict()
+        if latest_measurement:
+            customer_data["latest_measurement"] = latest_measurement.to_dict()
 
         logger.info(f"Customer profile retrieved successfully: {customer_id}")
 
@@ -899,11 +933,8 @@ def customer_get(customer_id: str):
 
 
 @app.get("/customer/{customer_id}/history")
-def customer_history(customer_id: str):
-    """Get measurement history for a customer.
-
-    Currently returns the latest measurement record. In a production
-    environment with a database, this would return all historical records.
+def customer_history(customer_id: str, db: Session = Depends(get_db)):
+    """Get all measurement history for a customer from MySQL.
 
     Args:
         customer_id: Customer UUID
@@ -920,29 +951,37 @@ def customer_history(customer_id: str):
     try:
         logger.info(f"Retrieving customer history: {customer_id}")
         
-        customer_file = os.path.join(
-            CUSTOMERS_DIR,
-            f"{customer_id}_measurements.json"
-        )
+        # Check customer exists
+        customer = db.query(Customer).filter(Customer.id == customer_id).first()
 
-        if not os.path.exists(customer_file):
+        if not customer:
             logger.warning(f"Customer not found for history: {customer_id}")
             raise HTTPException(
                 status_code=404,
                 detail=f"Customer with ID '{customer_id}' not found"
             )
 
-        with open(customer_file, "r", encoding="utf-8") as f:
-            customer_data = json.load(f)
+        # Get all measurements for this customer
+        measurements = db.query(Measurement).filter(
+            Measurement.customer_id == customer_id
+        ).order_by(Measurement.created_at.desc()).all()
 
-        # TODO: In production with database, query all historical records
-        logger.info(f"Customer history retrieved: {customer_id}")
+        history = [m.to_dict() for m in measurements]
+        
+        logger.info(f"Customer history retrieved: {customer_id}, {len(history)} records")
         
         return JSONResponse({
             "status": "ok",
-            "history": [customer_data],
-            "total_records": 1,
+            "customer": customer.to_dict(),
+            "history": history,
+            "total_records": len(history),
         })
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Failed to retrieve customer history")
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve customer history: {str(e)}")
 
     except HTTPException:
         raise
@@ -1060,8 +1099,8 @@ async def predict_measure(image: UploadFile = File(...), known_height_cm: Option
 
 
 @app.post("/save_measurements")
-async def save_measurements(request: Request):
-    """Save measurements to a local JSON file."""
+async def save_measurements(request: Request, db: Session = Depends(get_db)):
+    """Save measurements to MySQL database."""
     try:
         payload = await request.json()
         measurements = payload.get("measurements")
@@ -1074,38 +1113,27 @@ async def save_measurements(request: Request):
                 detail="Missing 'measurements' key in payload."
             )
 
-        # Create a record to save
-        record = {
-            "id": str(uuid.uuid4()),
-            "timestamp": datetime.utcnow().isoformat() + "Z",
-            "measurements": measurements,
-            "meta": meta,
-        }
-
-        # Append to the measurements file
-        data = []
-        if os.path.exists(MEASUREMENTS_FILE) and os.path.getsize(MEASUREMENTS_FILE) > 0:
-            try:
-                with open(MEASUREMENTS_FILE, "r", encoding="utf-8") as f:
-                    data = json.load(f)
-            except json.JSONDecodeError:
-                # If file is corrupted, start with an empty list
-                data = []
+        # Create a record in database
+        record_id = str(uuid.uuid4())
+        record = MeasurementRecord(
+            id=record_id,
+            measurements=measurements,
+            meta=meta,
+        )
         
-        data.append(record)
+        db.add(record)
+        db.commit()
 
-        with open(MEASUREMENTS_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-
-        logger.info("Measurements saved successfully")
+        logger.info(f"Measurements saved to MySQL: {record_id}")
         return JSONResponse({
             "status": "ok",
-            "saved": record,
+            "saved": record.to_dict(),
         })
 
     except HTTPException:
         raise
     except Exception as e:
+        db.rollback()
         logger.exception("Failed to save measurements")
         raise HTTPException(status_code=500, detail=f"Failed to save measurements: {str(e)}")
 
@@ -1146,6 +1174,135 @@ async def tryon(
     except Exception as e:
         logger.exception("Failed during virtual try-on")
         raise HTTPException(status_code=500, detail=f"Failed during try-on: {str(e)}")
+
+
+@app.post("/virtual-tryon")
+async def virtual_tryon_ladies(
+    user_image: UploadFile = File(...),
+    garment_image: UploadFile = File(...),
+    garment_type: str = Form("jacket")
+):
+    """
+    Virtual try-on endpoint for ladies wear (jackets, blouses, chudithars).
+    Uses advanced pose detection and garment overlay.
+    
+    Args:
+        user_image: User's photo
+        garment_image: Garment photo  
+        garment_type: Type of garment ('jacket' or 'churidar')
+    
+    Returns:
+        JSON with success status and result image URL
+    """
+    import cv2
+    import numpy as np
+    from models.viton import VirtualTryOnEngine
+    
+    try:
+        logger.info(f"Virtual try-on request: garment_type={garment_type}")
+        
+        # Read uploaded images
+        user_bytes = await user_image.read()
+        garment_bytes = await garment_image.read()
+        
+        # Convert to numpy arrays
+        user_array = np.frombuffer(user_bytes, np.uint8)
+        garment_array = np.frombuffer(garment_bytes, np.uint8)
+        
+        # Keep user as BGR; keep garment alpha if provided (e.g., PNG)
+        user_img = cv2.imdecode(user_array, cv2.IMREAD_COLOR)
+        garment_img = cv2.imdecode(garment_array, cv2.IMREAD_UNCHANGED)
+        
+        if user_img is None:
+            raise HTTPException(status_code=400, detail="Invalid user image format")
+        
+        if garment_img is None:
+            raise HTTPException(status_code=400, detail="Invalid garment image format")
+        
+        # Process virtual try-on
+        engine = VirtualTryOnEngine()
+        success, result_img, message = engine.process_tryon(
+            user_img, 
+            garment_img, 
+            garment_type
+        )
+        
+        if not success:
+            logger.error(f"Virtual try-on failed: {message}")
+            return JSONResponse(
+                content={
+                    "success": False,
+                    "message": message,
+                    "result_image_url": None
+                },
+                status_code=400
+            )
+        
+        # Save result image
+        result_filename = f"tryon_{uuid.uuid4().hex[:12]}.jpg"
+        result_path = os.path.join(UPLOAD_DIR, result_filename)
+        
+        cv2.imwrite(result_path, result_img)
+        
+        result_url = f"/uploads/{result_filename}"
+        
+        logger.info(f"Virtual try-on completed successfully: {result_url}")
+        
+        return JSONResponse(
+            content={
+                "success": True,
+                "message": "Virtual try-on completed successfully",
+                "result_image_url": result_url
+            }
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error in virtual try-on: {str(e)}", exc_info=True)
+        return JSONResponse(
+            content={
+                "success": False,
+                "message": f"Processing error: {str(e)}",
+                "result_image_url": None
+            },
+            status_code=500
+        )
+
+
+# ============================================================================
+# LIST CUSTOMERS ENDPOINT
+# ============================================================================
+
+@app.get("/customers")
+def list_customers(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db)
+):
+    """List all customers with pagination.
+
+    Args:
+        skip: Number of records to skip
+        limit: Maximum number of records to return
+
+    Returns:
+        JSONResponse with list of customers
+    """
+    try:
+        customers = db.query(Customer).offset(skip).limit(limit).all()
+        total = db.query(Customer).count()
+        
+        return JSONResponse({
+            "status": "ok",
+            "customers": [c.to_dict() for c in customers],
+            "total": total,
+            "skip": skip,
+            "limit": limit,
+        })
+    except Exception as e:
+        logger.exception("Failed to list customers")
+        raise HTTPException(status_code=500, detail=f"Failed to list customers: {str(e)}")
 
 
 # ============================================================================

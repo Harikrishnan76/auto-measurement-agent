@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virtual Try-On - Ladies Wear</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Poppins', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 20px;
+            text-align: center;
+            margin-bottom: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        header h1 {
+            color: #764ba2;
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .back-button {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            padding: 12px 25px;
+            background: white;
+            color: #764ba2;
+            text-decoration: none;
+            border-radius: 10px;
+            font-weight: 600;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            transition: all 0.3s ease;
+        }
+
+        .back-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+
+        .panel {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+
+        .panel h2 {
+            color: #764ba2;
+            margin-bottom: 20px;
+            font-size: 1.8em;
+        }
+
+        .upload-section {
+            margin-bottom: 25px;
+        }
+
+        .upload-section h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+        }
+
+        .file-input-wrapper {
+            position: relative;
+            display: inline-block;
+            width: 100%;
+            margin-bottom: 15px;
+        }
+
+        .file-input-wrapper input[type="file"] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .file-input-label {
+            display: block;
+            padding: 15px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            text-align: center;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: 600;
+        }
+
+        .file-input-label:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(118, 75, 162, 0.4);
+        }
+
+        .preview-container {
+            width: 100%;
+            min-height: 300px;
+            border: 3px dashed #764ba2;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            background: #f8f9fa;
+            position: relative;
+        }
+
+        .preview-container img {
+            max-width: 100%;
+            max-height: 400px;
+            object-fit: contain;
+        }
+
+        .preview-placeholder {
+            color: #999;
+            text-align: center;
+            font-size: 1.1em;
+        }
+
+        .camera-section {
+            margin-bottom: 25px;
+        }
+
+        .video-container {
+            width: 100%;
+            min-height: 400px;
+            background: #000;
+            border-radius: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        #webcam {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .camera-controls {
+            display: flex;
+            gap: 15px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-family: 'Poppins', sans-serif;
+            min-width: 150px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(118, 75, 162, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            color: white;
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(245, 87, 108, 0.4);
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+            color: white;
+        }
+
+        .btn-success:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(56, 239, 125, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .garment-selector {
+            margin-bottom: 25px;
+        }
+
+        .garment-selector label {
+            display: block;
+            color: #333;
+            margin-bottom: 10px;
+            font-weight: 600;
+            font-size: 1.1em;
+        }
+
+        .garment-selector select {
+            width: 100%;
+            padding: 15px;
+            border: 2px solid #764ba2;
+            border-radius: 10px;
+            font-size: 1em;
+            font-family: 'Poppins', sans-serif;
+            background: white;
+            cursor: pointer;
+        }
+
+        .result-panel {
+            grid-column: 1 / -1;
+        }
+
+        .result-container {
+            width: 100%;
+            min-height: 500px;
+            background: #f8f9fa;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 3px solid #764ba2;
+        }
+
+        .result-container img {
+            max-width: 100%;
+            max-height: 600px;
+            object-fit: contain;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #764ba2;
+            border-radius: 50%;
+            width: 60px;
+            height: 60px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 20px 30px;
+            border-radius: 10px;
+            color: white;
+            font-weight: 600;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+            z-index: 1000;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .notification.success {
+            background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        }
+
+        .notification.error {
+            background: linear-gradient(135deg, #eb3349 0%, #f45c43 100%);
+        }
+
+        .notification.info {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .instructions {
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            border-left: 4px solid #764ba2;
+        }
+
+        .instructions h4 {
+            color: #764ba2;
+            margin-bottom: 10px;
+        }
+
+        .instructions ul {
+            margin-left: 20px;
+            color: #555;
+        }
+
+        .instructions li {
+            margin-bottom: 5px;
+        }
+
+        @media (max-width: 968px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            header h1 {
+                font-size: 2em;
+            }
+
+            .camera-controls {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <a href="/" class="back-button">← Back to Home</a>
+
+    <div class="container">
+        <header>
+            <h1>👗 Virtual Try-On - Ladies Wear</h1>
+            <p style="color: #666; margin-top: 10px;">Try jackets, blouses, and chudithars virtually with AI precision</p>
+        </header>
+
+        <div class="main-content">
+            <!-- Left Panel - Garment Upload -->
+            <div class="panel">
+                <h2>1. Upload Garment</h2>
+                
+                <div class="instructions">
+                    <h4>📸 Photo Guidelines:</h4>
+                    <ul>
+                        <li>Use clear, well-lit photos</li>
+                        <li>Plain background preferred</li>
+                        <li>Garment should be flat or on a hanger</li>
+                        <li>Full view of the garment</li>
+                    </ul>
+                </div>
+
+                <div class="garment-selector">
+                    <label for="garmentType">Select Garment Type:</label>
+                    <select id="garmentType">
+                        <option value="jacket">Ladies Jacket / Blouse</option>
+                        <option value="churidar">Churidar / Salwar Kameez</option>
+                    </select>
+                </div>
+
+                <div class="upload-section">
+                    <h3>Upload Garment Photo</h3>
+                    <div class="file-input-wrapper">
+                        <input type="file" id="garmentInput" accept="image/*">
+                        <label for="garmentInput" class="file-input-label">
+                            📁 Choose Garment Photo
+                        </label>
+                    </div>
+                    <div class="preview-container" id="garmentPreview">
+                        <div class="preview-placeholder">No garment selected</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel - Camera/User Photo -->
+            <div class="panel">
+                <h2>2. Capture/Upload Your Photo</h2>
+                
+                <div class="instructions">
+                    <h4>🎯 Best Results:</h4>
+                    <ul>
+                        <li>Stand straight facing the camera</li>
+                        <li>Arms slightly away from body</li>
+                        <li>Good lighting on upper body</li>
+                        <li>Plain background recommended</li>
+                    </ul>
+                </div>
+
+                <div class="camera-section">
+                    <div class="video-container">
+                        <video id="webcam" autoplay playsinline></video>
+                        <canvas id="canvas" style="display: none;"></canvas>
+                    </div>
+
+                    <div class="camera-controls">
+                        <button class="btn btn-primary" id="startCamera">📷 Start Camera</button>
+                        <button class="btn btn-secondary" id="captureBtn" disabled>📸 Capture Photo</button>
+                        <div class="file-input-wrapper">
+                            <input type="file" id="userPhotoInput" accept="image/*">
+                            <label for="userPhotoInput" class="btn btn-primary" style="margin: 0; padding: 15px;">
+                                📁 Upload Photo
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="upload-section" style="margin-top: 20px;">
+                    <h3>Your Photo Preview</h3>
+                    <div class="preview-container" id="userPreview">
+                        <div class="preview-placeholder">No photo captured</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Result Panel -->
+            <div class="panel result-panel" id="resultPanel" style="display: none;">
+                <h2>3. Virtual Try-On Result</h2>
+                <div class="result-container" id="resultContainer">
+                    <div class="preview-placeholder">Results will appear here</div>
+                </div>
+                <div class="camera-controls" style="margin-top: 20px;">
+                    <button class="btn btn-success" id="downloadBtn" style="display: none;">⬇️ Download Result</button>
+                    <button class="btn btn-secondary" id="resetBtn">🔄 Try Another Garment</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Try-On Button -->
+        <div style="text-align: center; margin-top: 30px;">
+            <button class="btn btn-success" id="tryOnBtn" style="font-size: 1.2em; padding: 20px 50px; max-width: 400px; width: 100%;" disabled>
+                ✨ Generate Virtual Try-On
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let garmentImage = null;
+        let userImage = null;
+        let stream = null;
+        const backendUrl = '{{ backend_url }}';
+
+        // DOM Elements
+        const garmentInput = document.getElementById('garmentInput');
+        const garmentPreview = document.getElementById('garmentPreview');
+        const userPhotoInput = document.getElementById('userPhotoInput');
+        const userPreview = document.getElementById('userPreview');
+        const startCameraBtn = document.getElementById('startCamera');
+        const captureBtn = document.getElementById('captureBtn');
+        const webcam = document.getElementById('webcam');
+        const canvas = document.getElementById('canvas');
+        const tryOnBtn = document.getElementById('tryOnBtn');
+        const resultPanel = document.getElementById('resultPanel');
+        const resultContainer = document.getElementById('resultContainer');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const garmentTypeSelect = document.getElementById('garmentType');
+
+        // Garment Upload Handler
+        garmentInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    garmentImage = event.target.result;
+                    garmentPreview.innerHTML = `<img src="${event.target.result}" alt="Garment">`;
+                    checkReadyToTryOn();
+                    showNotification('Garment photo uploaded successfully!', 'success');
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // User Photo Upload Handler
+        userPhotoInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    userImage = event.target.result;
+                    userPreview.innerHTML = `<img src="${event.target.result}" alt="User">`;
+                    checkReadyToTryOn();
+                    showNotification('Your photo uploaded successfully!', 'success');
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        // Camera Functions
+        startCameraBtn.addEventListener('click', async function() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    } 
+                });
+                webcam.srcObject = stream;
+                captureBtn.disabled = false;
+                startCameraBtn.textContent = '🔴 Stop Camera';
+                startCameraBtn.onclick = stopCamera;
+                showNotification('Camera started successfully!', 'success');
+            } catch (err) {
+                showNotification('Unable to access camera: ' + err.message, 'error');
+                console.error('Camera error:', err);
+            }
+        });
+
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                webcam.srcObject = null;
+                captureBtn.disabled = true;
+                startCameraBtn.textContent = '📷 Start Camera';
+                startCameraBtn.onclick = startCameraBtn.addEventListener('click', arguments.callee);
+                showNotification('Camera stopped', 'info');
+            }
+        }
+
+        captureBtn.addEventListener('click', function() {
+            canvas.width = webcam.videoWidth;
+            canvas.height = webcam.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(webcam, 0, 0);
+            userImage = canvas.toDataURL('image/jpeg');
+            userPreview.innerHTML = `<img src="${userImage}" alt="Captured">`;
+            checkReadyToTryOn();
+            showNotification('Photo captured successfully!', 'success');
+            stopCamera();
+        });
+
+        // Check if ready to try on
+        function checkReadyToTryOn() {
+            if (garmentImage && userImage) {
+                tryOnBtn.disabled = false;
+            }
+        }
+
+        // Try On Handler
+        tryOnBtn.addEventListener('click', async function() {
+            if (!garmentImage || !userImage) {
+                showNotification('Please upload both garment and your photo', 'error');
+                return;
+            }
+
+            // Show loading
+            resultPanel.style.display = 'block';
+            resultContainer.innerHTML = `
+                <div class="loading">
+                    <div class="spinner"></div>
+                    <p style="color: #764ba2; font-size: 1.2em;">Processing virtual try-on...</p>
+                    <p style="color: #999; margin-top: 10px;">This may take 30-120 seconds</p>
+                    <p style="color: #999; margin-top: 5px; font-size: 0.9em;">Analyzing pose and applying garment...</p>
+                </div>
+            `;
+            
+            resultPanel.scrollIntoView({ behavior: 'smooth' });
+
+            try {
+                // Convert base64 to blob
+                const garmentBlob = await fetch(garmentImage).then(r => r.blob());
+                const userBlob = await fetch(userImage).then(r => r.blob());
+
+                // Create form data
+                const formData = new FormData();
+                formData.append('garment_image', garmentBlob, 'garment.jpg');
+                formData.append('user_image', userBlob, 'user.jpg');
+                formData.append('garment_type', garmentTypeSelect.value);
+
+                console.log('Sending request to /api/virtual-tryon...');
+
+                // Send request to backend through proxy
+                const response = await fetch('/api/virtual-tryon', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                console.log('Response status:', response.status);
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('Server error:', errorText);
+                    throw new Error(`Server error: ${response.status} - ${errorText}`);
+                }
+
+                const result = await response.json();
+                console.log('Result:', result);
+                
+                if (result.success) {
+                    // Display result - make sure to use the correct path
+                    const resultImageUrl = result.result_image_url;
+                    console.log('Result image URL:', resultImageUrl);
+                    
+                    // Add cache buster to ensure fresh image load
+                    const cacheBuster = '?t=' + new Date().getTime();
+                    resultContainer.innerHTML = `<img src="${resultImageUrl}${cacheBuster}" alt="Try-On Result" onload="console.log('Image loaded successfully')" onerror="console.error('Failed to load image:', this.src)">`;
+                    downloadBtn.style.display = 'block';
+                    downloadBtn.onclick = () => downloadImage(resultImageUrl);
+                    showNotification('Virtual try-on completed successfully! ✨', 'success');
+                } else {
+                    throw new Error(result.message || 'Try-on failed');
+                }
+            } catch (error) {
+                console.error('Try-on error:', error);
+                resultContainer.innerHTML = `
+                    <div style="text-align: center; padding: 40px; color: #f45c43;">
+                        <h3>❌ Error Processing Try-On</h3>
+                        <p style="margin-top: 15px;">${error.message}</p>
+                        <p style="margin-top: 10px; font-size: 0.9em; color: #999;">Please try again with different photos</p>
+                        <p style="margin-top: 10px; font-size: 0.8em; color: #666;">Check browser console (F12) for details</p>
+                    </div>
+                `;
+                showNotification('Error: ' + error.message, 'error');
+            }
+        });
+
+        // Download function
+        function downloadImage(url) {
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'virtual-tryon-result.jpg';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showNotification('Image downloaded!', 'success');
+        }
+
+        // Reset function
+        resetBtn.addEventListener('click', function() {
+            garmentImage = null;
+            userImage = null;
+            garmentPreview.innerHTML = '<div class="preview-placeholder">No garment selected</div>';
+            userPreview.innerHTML = '<div class="preview-placeholder">No photo captured</div>';
+            resultPanel.style.display = 'none';
+            downloadBtn.style.display = 'none';
+            tryOnBtn.disabled = true;
+            garmentInput.value = '';
+            userPhotoInput.value = '';
+            showNotification('Ready for new try-on!', 'info');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        // Notification function
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.style.animation = 'slideIn 0.3s ease reverse';
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', function() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+            }
+        });
+    </script>
+</body>
+</html>

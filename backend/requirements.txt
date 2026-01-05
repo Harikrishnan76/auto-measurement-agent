@@ -17,6 +17,11 @@ python-dotenv>=1.0.0
 pytest>=7.0.0
 httpx>=0.24.0
 
+# Database - MySQL
+sqlalchemy>=2.0.0
+pymysql>=1.1.0
+cryptography>=41.0.0
+
 # Optional: Advanced features
 # torch>=2.0.0  # For SMPL & VITON (heavy install)
 # redis>=4.5.0  # For production session management
